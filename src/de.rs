@@ -1,5 +1,6 @@
 use rand::Rng;
 use crate::individual::{Individual, Population, evaluate_population};
+use crate::error::{check_shape, require, EvoError};
 
 /// Differential evolution strategy variant.
 #[derive(Clone, Debug)]
@@ -43,24 +44,38 @@ pub struct DEResult {
 }
 
 /// Run differential evolution.
-pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> DEResult {
+pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> Result<DEResult, EvoError> {
+    check_shape(config.pop_size, config.genome_len, &config.bounds)?;
+    let (need, f, cr) = match config.strategy {
+        DEStrategy::Rand1Bin { f, cr } => (4, f, cr),
+        DEStrategy::Best1Bin { f, cr } => (3, f, cr),
+        DEStrategy::Rand2Bin { f, cr } => (6, f, cr),
+    };
+    require(config.pop_size >= need, "pop_size is too small for this DE strategy")?;
+    require(f.is_finite(), "f must be finite")?;
+    require((0.0..=1.0).contains(&cr), "cr must be in [0, 1]")?;
     let mut rng = rand::thread_rng();
 
     // Initialize
     let mut pop: Population = (0..config.pop_size)
         .map(|_| Individual::random(config.genome_len, &config.bounds, &mut rng))
-        .collect();
+        .collect::<Result<_, _>>()?;
+
     evaluate_population(&mut pop, fitness_fn);
+    require(
+        pop.iter().all(|i| i.fitness.is_some_and(|f| !f.is_nan())),
+        "the fitness function returned NaN",
+    )?;
 
     let mut best_fitness_history = Vec::new();
     let mut best_ever = pop.iter().max_by(|a, b| {
-        a.fitness.partial_cmp(&b.fitness).unwrap()
+        a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal)
     }).unwrap().clone();
     best_fitness_history.push(best_ever.fitness.unwrap());
 
     for _gen in 0..config.max_generations {
         let best_idx = pop.iter().enumerate()
-            .max_by(|(_, a), (_, b)| a.fitness.partial_cmp(&b.fitness).unwrap())
+            .max_by(|(_, a), (_, b)| a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal))
             .map(|(i, _)| i)
             .unwrap();
 
@@ -80,6 +95,7 @@ pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> DEResult
             };
 
             let trial_fitness = fitness_fn(&trial);
+            require(!trial_fitness.is_nan(), "the fitness function returned NaN")?;
             let target_fitness = pop[i].fitness.unwrap_or(f64::NEG_INFINITY);
 
             if trial_fitness >= target_fitness {
@@ -93,7 +109,7 @@ pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> DEResult
         evaluate_population(&mut pop, fitness_fn);
 
         let gen_best = pop.iter().max_by(|a, b| {
-            a.fitness.partial_cmp(&b.fitness).unwrap()
+            a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal)
         }).unwrap();
         if gen_best.fitness > best_ever.fitness {
             best_ever = gen_best.clone();
@@ -101,11 +117,11 @@ pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> DEResult
         best_fitness_history.push(best_ever.fitness.unwrap());
     }
 
-    DEResult {
+    Ok(DEResult {
         best_individual: best_ever,
         best_fitness_history,
         generations: config.max_generations,
-    }
+    })
 }
 
 fn pick_distinct(pop_size: usize, exclude: usize, n: usize, rng: &mut impl Rng) -> Vec<usize> {
@@ -194,7 +210,7 @@ mod tests {
             max_generations: 300,
             strategy: DEStrategy::Rand1Bin { f: 0.8, cr: 0.9 },
         };
-        let result = run_de(&config, &|x| sphere(x));
+        let result = run_de(&config, &|x| sphere(x)).unwrap();
         assert!(result.best_individual.fitness.unwrap() > -0.5,
             "DE should converge near sphere optimum, got: {:?}", result.best_individual.fitness);
     }
@@ -208,7 +224,7 @@ mod tests {
             max_generations: 300,
             strategy: DEStrategy::Best1Bin { f: 0.8, cr: 0.9 },
         };
-        let result = run_de(&config, &|x| sphere(x));
+        let result = run_de(&config, &|x| sphere(x)).unwrap();
         assert!(result.best_individual.fitness.unwrap() > -0.5);
     }
 
@@ -221,7 +237,7 @@ mod tests {
             max_generations: 300,
             strategy: DEStrategy::Rand2Bin { f: 0.5, cr: 0.9 },
         };
-        let result = run_de(&config, &|x| sphere(x));
+        let result = run_de(&config, &|x| sphere(x)).unwrap();
         assert!(result.best_individual.fitness.unwrap() > -1.0);
     }
 
@@ -234,7 +250,7 @@ mod tests {
             max_generations: 50,
             strategy: DEStrategy::Rand1Bin { f: 0.8, cr: 0.9 },
         };
-        let result = run_de(&config, &|x| sphere(x));
+        let result = run_de(&config, &|x| sphere(x)).unwrap();
         assert!(result.best_fitness_history.last().unwrap() > result.best_fitness_history.first().unwrap());
     }
 }

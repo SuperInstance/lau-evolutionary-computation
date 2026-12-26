@@ -1,3 +1,7 @@
+#![allow(clippy::type_complexity, clippy::manual_memcpy, clippy::while_let_loop)]
+
+mod error;
+mod num;
 pub mod individual;
 pub mod selection;
 pub mod crossover;
@@ -9,6 +13,7 @@ pub mod de;
 pub mod nsga2;
 pub mod diversity;
 
+pub use error::EvoError;
 pub use individual::*;
 pub use selection::*;
 pub use crossover::*;

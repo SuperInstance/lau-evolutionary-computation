@@ -3,10 +3,14 @@ use serde::{Deserialize, Serialize};
 /// A single individual in the population, represented as a real-valued genome.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Individual {
+    #[serde(with = "crate::num::vec")]
     pub genome: Vec<f64>,
+    #[serde(with = "crate::num::opt")]
     pub fitness: Option<f64>,
+    #[serde(with = "crate::num::vec")]
     pub objectives: Vec<f64>,
     pub rank: Option<usize>,
+    #[serde(with = "crate::num::one")]
     pub crowding_distance: f64,
 }
 
@@ -22,13 +26,18 @@ impl Individual {
         }
     }
 
-    pub fn random(len: usize, bounds: &[(f64, f64)], rng: &mut impl rand::Rng) -> Self {
+    pub fn random(
+        len: usize,
+        bounds: &[(f64, f64)],
+        rng: &mut impl rand::Rng,
+    ) -> Result<Self, crate::EvoError> {
+        crate::error::check_bounds(len, bounds)?;
         let genome: Vec<f64> = bounds
             .iter()
             .take(len)
             .map(|(lo, hi)| rng.gen_range(*lo..*hi))
             .collect();
-        Self::new(genome)
+        Ok(Self::new(genome))
     }
 
     pub fn with_fitness(mut self, fitness: f64) -> Self {

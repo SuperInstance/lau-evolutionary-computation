@@ -2,54 +2,83 @@ use rand::Rng;
 use crate::individual::Population;
 
 /// Tournament selection: pick `k` individuals randomly, return the best.
-pub fn tournament_selection(
-    pop: &Population,
-    k: usize,
-    rng: &mut impl Rng,
-) -> usize {
-    let mut best_idx = pop.len();
-    let mut best_fitness = f64::NEG_INFINITY;
-    for _ in 0..k {
+pub fn tournament_selection(pop: &Population, k: usize, rng: &mut impl Rng) -> Option<usize> {
+    if pop.is_empty() {
+        return None;
+    }
+    // k = 0 counts as 1; past 16 draws per individual more draws change nothing.
+    let k = k.clamp(1, pop.len().saturating_mul(16));
+    let mut best = rng.gen_range(0..pop.len());
+    for _ in 1..k {
         let idx = rng.gen_range(0..pop.len());
-        let fit = pop[idx].fitness.unwrap_or(f64::NEG_INFINITY);
-        if fit > best_fitness {
-            best_fitness = fit;
-            best_idx = idx;
+        if score(pop, idx) > score(pop, best) {
+            best = idx;
         }
     }
-    best_idx
+    Some(best)
+}
+
+/// Fitness for comparing: missing or NaN ranks below everything.
+fn score(pop: &Population, i: usize) -> f64 {
+    match pop[i].fitness {
+        Some(f) if !f.is_nan() => f,
+        _ => f64::NEG_INFINITY,
+    }
 }
 
 /// Roulette wheel (fitness-proportionate) selection.
 /// Returns the selected index. Fitnesses must be non-negative.
-pub fn roulette_wheel_selection(pop: &Population, rng: &mut impl Rng) -> usize {
-    let fitnesses: Vec<f64> = pop.iter().map(|i| i.fitness.unwrap_or(0.0).max(0.0)).collect();
-    let total: f64 = fitnesses.iter().sum();
-    if total <= 0.0 {
-        return rng.gen_range(0..pop.len());
+pub fn roulette_wheel_selection(pop: &Population, rng: &mut impl Rng) -> Option<usize> {
+    if pop.is_empty() {
+        return None;
     }
+    let scores: Vec<f64> = (0..pop.len()).map(|i| score(pop, i)).collect();
+    let top: Vec<usize> = (0..pop.len()).filter(|&i| scores[i] == f64::INFINITY).collect();
+    if !top.is_empty() {
+        return Some(top[rng.gen_range(0..top.len())]);
+    }
+    // Negative fitness values are shifted so that the worst has weight 0.
+    let low = scores
+        .iter()
+        .copied()
+        .filter(|f| f.is_finite())
+        .fold(0.0, f64::min);
+    let raw: Vec<f64> = scores
+        .iter()
+        .map(|&f| if f.is_finite() { f - low } else { 0.0 })
+        .collect();
+    // Divide by the largest so that the sum cannot overflow.
+    let max = raw.iter().copied().fold(0.0, f64::max);
+    if !(max > 0.0 && max.is_finite()) {
+        return Some(rng.gen_range(0..pop.len()));
+    }
+    let total: f64 = raw.iter().map(|w| w / max).sum();
     let mut r = rng.gen_range(0.0..total);
-    for (i, &f) in fitnesses.iter().enumerate() {
-        r -= f;
-        if r <= 0.0 {
-            return i;
+    for (i, w) in raw.iter().enumerate() {
+        r -= w / max;
+        if r < 0.0 {
+            return Some(i);
         }
     }
-    pop.len() - 1
+    raw.iter().rposition(|&w| w > 0.0)
 }
 
 /// Rank-based selection. Individuals are ranked by fitness; selection probability
 /// is proportional to rank rather than raw fitness.
-pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng) -> usize {
+pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng) -> Option<usize> {
     let n = pop.len();
-    if n == 0 { return 0; }
+    if n == 0 {
+        return None;
+    }
+    // Linear ranking is defined for pressure in [1, 2].
+    let pressure = if pressure.is_nan() { 1.0 } else { pressure.clamp(1.0, 2.0) };
 
     let mut indexed: Vec<(usize, f64)> = pop
         .iter()
         .enumerate()
-        .map(|(i, ind)| (i, ind.fitness.unwrap_or(0.0)))
+        .map(|(i, _)| (i, score(pop, i)))
         .collect();
-    indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    indexed.sort_by(|a, b| b.1.total_cmp(&a.1));
 
     // Assign rank weights: rank 0 = best, gets highest weight
     let weights: Vec<f64> = (0..n)
@@ -61,10 +90,10 @@ pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng)
     for (rank, &(orig_idx, _)) in indexed.iter().enumerate() {
         r -= weights[rank];
         if r <= 0.0 {
-            return orig_idx;
+            return Some(orig_idx);
         }
     }
-    indexed.last().map(|(i, _)| *i).unwrap_or(0)
+    indexed.last().map(|(i, _)| *i)
 }
 
 /// Select `n` parents using the given method.
@@ -82,7 +111,7 @@ pub fn select_parents(
     rng: &mut impl Rng,
 ) -> Vec<usize> {
     (0..n)
-        .map(|_| match method {
+        .filter_map(|_| match method {
             SelectionMethod::Tournament { k } => tournament_selection(pop, *k, rng),
             SelectionMethod::RouletteWheel => roulette_wheel_selection(pop, rng),
             SelectionMethod::RankBased { pressure } => rank_based_selection(pop, *pressure, rng),
@@ -107,7 +136,7 @@ mod tests {
     fn test_tournament_selects_from_pool() {
         let pop = make_pop(vec![1.0, 5.0, 3.0, 2.0]);
         let mut rng = rand::thread_rng();
-        let idx = tournament_selection(&pop, 2, &mut rng);
+        let idx = tournament_selection(&pop, 2, &mut rng).unwrap();
         assert!(idx < pop.len());
     }
 
@@ -115,9 +144,9 @@ mod tests {
     fn test_tournament_biases_toward_fitter() {
         let pop = make_pop(vec![1.0, 100.0, 1.0, 1.0]);
         let mut rng = rand::thread_rng();
-        let mut counts = vec![0usize; 4];
+        let mut counts = [0usize; 4];
         for _ in 0..5000 {
-            let idx = tournament_selection(&pop, 3, &mut rng);
+            let idx = tournament_selection(&pop, 3, &mut rng).unwrap();
             counts[idx] += 1;
         }
         // Index 1 (fitness 100) should be selected most often with k=3
@@ -130,9 +159,9 @@ mod tests {
     fn test_roulette_wheel_biases() {
         let pop = make_pop(vec![1.0, 10.0, 1.0, 1.0]);
         let mut rng = rand::thread_rng();
-        let mut counts = vec![0usize; 4];
+        let mut counts = [0usize; 4];
         for _ in 0..10000 {
-            let idx = roulette_wheel_selection(&pop, &mut rng);
+            let idx = roulette_wheel_selection(&pop, &mut rng).unwrap();
             counts[idx] += 1;
         }
         assert!(counts[1] > counts[0]);
@@ -142,9 +171,9 @@ mod tests {
     fn test_rank_based_biases() {
         let pop = make_pop(vec![1.0, 100.0, 50.0, 0.5]);
         let mut rng = rand::thread_rng();
-        let mut counts = vec![0usize; 4];
+        let mut counts = [0usize; 4];
         for _ in 0..5000 {
-            let idx = rank_based_selection(&pop, 2.0, &mut rng);
+            let idx = rank_based_selection(&pop, 2.0, &mut rng).unwrap();
             counts[idx] += 1;
         }
         // Index 1 (fitness 100 = rank 0) should be selected most
@@ -167,7 +196,7 @@ mod tests {
     fn test_roulette_handles_zero_fitness() {
         let pop = make_pop(vec![0.0, 0.0, 0.0]);
         let mut rng = rand::thread_rng();
-        let idx = roulette_wheel_selection(&pop, &mut rng);
+        let idx = roulette_wheel_selection(&pop, &mut rng).unwrap();
         assert!(idx < pop.len());
     }
 }

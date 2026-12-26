@@ -5,9 +5,11 @@ use crate::individual::Individual;
 pub fn uniform_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng) -> (Individual, Individual) {
     let genome1: Vec<f64> = p1.genome.iter().zip(p2.genome.iter())
         .map(|(&a, &b)| if rng.gen::<bool>() { a } else { b })
+        .chain(p1.genome.iter().skip(p2.genome.len()).copied())
         .collect();
     let genome2: Vec<f64> = p1.genome.iter().zip(p2.genome.iter())
         .map(|(&a, &b)| if rng.gen::<bool>() { a } else { b })
+        .chain(p2.genome.iter().skip(p1.genome.len()).copied())
         .collect();
     (Individual::new(genome1), Individual::new(genome2))
 }
@@ -15,7 +17,7 @@ pub fn uniform_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng) -
 /// Single-point crossover.
 pub fn single_point_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng) -> (Individual, Individual) {
     let len = p1.genome.len().min(p2.genome.len());
-    if len == 0 {
+    if len < 2 {
         return (p1.clone(), p2.clone());
     }
     let point = rng.gen_range(1..len);
@@ -56,16 +58,30 @@ pub fn blend_crossover(p1: &Individual, p2: &Individual, alpha: f64, rng: &mut i
             let lo = a.min(b);
             let hi = a.max(b);
             let range = hi - lo;
-            rng.gen_range((lo - alpha * range)..=(hi + alpha * range))
+            let (low, high) = (lo - alpha * range, hi + alpha * range);
+            // An interval that cannot be sampled keeps the first parent's gene.
+            if low <= high && (high - low).is_finite() {
+                rng.gen_range(low..=high)
+            } else {
+                a
+            }
         })
+        .chain(p1.genome.iter().skip(p2.genome.len()).copied())
         .collect();
     let genome2: Vec<f64> = p1.genome.iter().zip(p2.genome.iter())
         .map(|(&a, &b)| {
             let lo = a.min(b);
             let hi = a.max(b);
             let range = hi - lo;
-            rng.gen_range((lo - alpha * range)..=(hi + alpha * range))
+            let (low, high) = (lo - alpha * range, hi + alpha * range);
+            // An interval that cannot be sampled keeps the first parent's gene.
+            if low <= high && (high - low).is_finite() {
+                rng.gen_range(low..=high)
+            } else {
+                a
+            }
         })
+        .chain(p2.genome.iter().skip(p1.genome.len()).copied())
         .collect();
     (Individual::new(genome1), Individual::new(genome2))
 }
@@ -78,9 +94,9 @@ pub fn simulated_binary_crossover(
     bounds: &[(f64, f64)],
     rng: &mut impl Rng,
 ) -> (Individual, Individual) {
-    let n = p1.genome.len();
-    let mut g1 = vec![0.0; n];
-    let mut g2 = vec![0.0; n];
+    let n = p1.genome.len().min(p2.genome.len());
+    let mut g1 = p1.genome.clone();
+    let mut g2 = p2.genome.clone();
     for j in 0..n {
         let a = p1.genome[j];
         let b = p2.genome[j];

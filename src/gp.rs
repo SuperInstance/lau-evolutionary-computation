@@ -15,12 +15,15 @@ pub enum GPTree {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum GPTerminal {
-    Const(f64),
+    Const(#[serde(with = "crate::num::one")] f64),
     Var(String),
 }
 
 impl GPTree {
-    /// Evaluate the tree given variable bindings.
+    /// Deepest tree the random builders and crossover make. Deeper ones
+    /// would not load again from `serde_json`.
+    pub const MAX_DEPTH: usize = 32;
+
     pub fn eval(&self, vars: &std::collections::HashMap<String, f64>) -> f64 {
         match self {
             GPTree::Function { name, children } => {
@@ -34,11 +37,12 @@ impl GPTree {
                     }
                     "sin" if !vals.is_empty() => vals[0].sin(),
                     "cos" if !vals.is_empty() => vals[0].cos(),
-                    _ => 0.0,
+                    // Unknown operator or wrong number of inputs: not known.
+                    _ => f64::NAN,
                 }
             }
             GPTree::Terminal(GPTerminal::Const(v)) => *v,
-            GPTree::Terminal(GPTerminal::Var(name)) => *vars.get(name).unwrap_or(&0.0),
+            GPTree::Terminal(GPTerminal::Var(name)) => vars.get(name).copied().unwrap_or(f64::NAN),
         }
     }
 
@@ -66,15 +70,30 @@ impl GPTree {
         functions: &[&str],
         terminals: &[GPTerminal],
         rng: &mut impl Rng,
+    ) -> Result<Self, crate::EvoError> {
+        crate::error::require(!terminals.is_empty(), "no terminals")?;
+        Ok(Self::grow(
+            max_depth.min(Self::MAX_DEPTH),
+            functions,
+            terminals,
+            rng,
+        ))
+    }
+
+    fn grow(
+        max_depth: usize,
+        functions: &[&str],
+        terminals: &[GPTerminal],
+        rng: &mut impl Rng,
     ) -> Self {
-        if max_depth <= 1 || rng.gen::<f64>() < 0.3 {
+        if max_depth <= 1 || functions.is_empty() || rng.gen::<f64>() < 0.3 {
             let term = terminals[rng.gen_range(0..terminals.len())].clone();
             GPTree::Terminal(term)
         } else {
             let name = functions[rng.gen_range(0..functions.len())].to_string();
             let arity = if name == "sin" || name == "cos" { 1 } else { 2 };
             let children: Vec<GPTree> = (0..arity)
-                .map(|_| GPTree::random(max_depth - 1, functions, terminals, rng))
+                .map(|_| GPTree::grow(max_depth - 1, functions, terminals, rng))
                 .collect();
             GPTree::Function { name, children }
         }
@@ -134,6 +153,13 @@ impl GPTree {
         let sub2 = c2.get_subtree_mut(&path2).clone();
         *c1.get_subtree_mut(&path1) = sub2;
         *c2.get_subtree_mut(&path2) = sub1;
+        // A child past MAX_DEPTH is dropped and its parent kept.
+        if c1.depth() > Self::MAX_DEPTH {
+            c1 = p1.clone();
+        }
+        if c2.depth() > Self::MAX_DEPTH {
+            c2 = p2.clone();
+        }
         (c1, c2)
     }
 
@@ -144,10 +170,12 @@ impl GPTree {
         functions: &[&str],
         terminals: &[GPTerminal],
         rng: &mut impl Rng,
-    ) {
+    ) -> Result<(), crate::EvoError> {
         let path = self.random_node_index(rng);
-        let new_sub = GPTree::random(max_depth, functions, terminals, rng);
+        let room = Self::MAX_DEPTH.saturating_sub(path.len()).max(1);
+        let new_sub = GPTree::random(max_depth.min(room), functions, terminals, rng)?;
         *self.get_subtree_mut(&path) = new_sub;
+        Ok(())
     }
 }
 
@@ -225,7 +253,7 @@ mod tests {
     #[test]
     fn test_random_tree_has_valid_size() {
         let mut rng = rand::thread_rng();
-        let tree = GPTree::random(5, &functions(), &terminals(), &mut rng);
+        let tree = GPTree::random(5, &functions(), &terminals(), &mut rng).unwrap();
         assert!(tree.size() >= 1);
         assert!(tree.depth() <= 5);
     }
@@ -233,8 +261,8 @@ mod tests {
     #[test]
     fn test_subtree_crossover_produces_valid_trees() {
         let mut rng = rand::thread_rng();
-        let t1 = GPTree::random(4, &functions(), &terminals(), &mut rng);
-        let t2 = GPTree::random(4, &functions(), &terminals(), &mut rng);
+        let t1 = GPTree::random(4, &functions(), &terminals(), &mut rng).unwrap();
+        let t2 = GPTree::random(4, &functions(), &terminals(), &mut rng).unwrap();
         let (c1, c2) = GPTree::subtree_crossover(&t1, &t2, &mut rng);
         assert!(c1.size() >= 1);
         assert!(c2.size() >= 1);
@@ -243,9 +271,9 @@ mod tests {
     #[test]
     fn test_subtree_mutation_changes_tree() {
         let mut rng = rand::thread_rng();
-        let mut tree = GPTree::random(4, &functions(), &terminals(), &mut rng);
+        let mut tree = GPTree::random(4, &functions(), &terminals(), &mut rng).unwrap();
         let _original_size = tree.size();
-        tree.subtree_mutation(3, &functions(), &terminals(), &mut rng);
+        tree.subtree_mutation(3, &functions(), &terminals(), &mut rng).unwrap();
         assert!(tree.size() >= 1);
     }
 
