@@ -15,7 +15,10 @@ impl NKLandscape {
     pub fn new(n: usize, k: usize, rng: &mut impl Rng) -> Result<Self, crate::EvoError> {
         crate::error::require((1..=1000).contains(&n), "n must be 1 to 1000")?;
         crate::error::require(k < n && k <= 20, "k must be below n and at most 20")?;
-        crate::error::require(n << (k + 1) <= 1 << 24, "tables of this n and k are too large")?;
+        crate::error::require(
+            n << (k + 1) <= 1 << 24,
+            "tables of this n and k are too large",
+        )?;
         let mut dependency = Vec::with_capacity(n);
         let mut contributions = Vec::with_capacity(n);
 
@@ -39,7 +42,12 @@ impl NKLandscape {
             contributions.push(table);
         }
 
-        Ok(Self { n, k, dependency, contributions })
+        Ok(Self {
+            n,
+            k,
+            dependency,
+            contributions,
+        })
     }
 
     /// Evaluate fitness of a binary genome.
@@ -127,7 +135,10 @@ pub fn ackley(x: &[f64]) -> f64 {
     }
     let n = x.len() as f64;
     let sum_sq: f64 = x.iter().map(|xi| xi * xi).sum();
-    let sum_cos: f64 = x.iter().map(|xi| (2.0 * std::f64::consts::PI * xi).cos()).sum();
+    let sum_cos: f64 = x
+        .iter()
+        .map(|xi| (2.0 * std::f64::consts::PI * xi).cos())
+        .sum();
     -(-20.0 * (-0.2 * (sum_sq / n).sqrt()).exp() - (sum_cos / n).exp() + 20.0 + std::f64::consts::E)
 }
 
@@ -136,7 +147,9 @@ pub fn griewank(x: &[f64]) -> f64 {
         return f64::NAN;
     }
     let sum_sq: f64 = x.iter().map(|xi| xi * xi / 4000.0).sum();
-    let prod: f64 = x.iter().enumerate()
+    let prod: f64 = x
+        .iter()
+        .enumerate()
         .map(|(i, xi)| (xi / ((i + 1) as f64).sqrt()).cos())
         .product::<f64>();
     -(1.0 + sum_sq - prod)

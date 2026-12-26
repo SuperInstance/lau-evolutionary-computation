@@ -1,9 +1,9 @@
-use rand::Rng;
-use crate::individual::{Individual, Population, evaluate_population};
-use crate::selection::{SelectionMethod, select_parents};
-use crate::crossover::{CrossoverMethod, crossover};
-use crate::mutation::{MutationMethod, mutate};
+use crate::crossover::{crossover, CrossoverMethod};
 use crate::error::{check_shape, require, EvoError};
+use crate::individual::{evaluate_population, Individual, Population};
+use crate::mutation::{mutate, MutationMethod};
+use crate::selection::{select_parents, SelectionMethod};
+use rand::Rng;
 
 /// Configuration for a genetic algorithm run.
 #[derive(Clone, Debug)]
@@ -30,7 +30,10 @@ impl Default for GAConfig {
             crossover_rate: 0.8,
             selection: SelectionMethod::Tournament { k: 3 },
             crossover: CrossoverMethod::Uniform,
-            mutation: MutationMethod::Gaussian { rate: 0.1, sigma: 0.5 },
+            mutation: MutationMethod::Gaussian {
+                rate: 0.1,
+                sigma: 0.5,
+            },
         }
     }
 }
@@ -57,14 +60,24 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> Result<G
     reject_nan(&pop)?;
 
     let mut best_fitness_history = Vec::new();
-    let mut best_ever = pop.iter().max_by(|a, b| {
-        a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal)
-    }).unwrap().clone();
+    let mut best_ever = pop
+        .iter()
+        .max_by(|a, b| {
+            a.fitness
+                .partial_cmp(&b.fitness)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .unwrap()
+        .clone();
     best_fitness_history.push(best_ever.fitness.unwrap());
 
     for _gen in 0..config.max_generations {
         // Sort by fitness descending
-        pop.sort_by(|a, b| b.fitness.partial_cmp(&a.fitness).unwrap_or(std::cmp::Ordering::Equal));
+        pop.sort_by(|a, b| {
+            b.fitness
+                .partial_cmp(&a.fitness)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         // Elitism: keep top N
         let mut new_pop: Population = pop[..config.elite_count.min(pop.len())].to_vec();
@@ -101,9 +114,14 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> Result<G
         pop = new_pop;
 
         // Track best
-        let gen_best = pop.iter().max_by(|a, b| {
-            a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal)
-        }).unwrap();
+        let gen_best = pop
+            .iter()
+            .max_by(|a, b| {
+                a.fitness
+                    .partial_cmp(&b.fitness)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap();
         if gen_best.fitness > best_ever.fitness {
             best_ever = gen_best.clone();
         }
@@ -120,7 +138,10 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> Result<G
 /// Refuses a setting the run cannot use.
 fn validate(c: &GAConfig) -> Result<(), EvoError> {
     check_shape(c.pop_size, c.genome_len, &c.bounds)?;
-    require((0.0..=1.0).contains(&c.crossover_rate), "crossover_rate must be in [0, 1]")?;
+    require(
+        (0.0..=1.0).contains(&c.crossover_rate),
+        "crossover_rate must be in [0, 1]",
+    )?;
     match c.selection {
         SelectionMethod::Tournament { k } => require(k >= 1, "tournament k must be at least 1")?,
         SelectionMethod::RankBased { pressure } => require(
@@ -130,15 +151,27 @@ fn validate(c: &GAConfig) -> Result<(), EvoError> {
         SelectionMethod::RouletteWheel => {}
     }
     if let CrossoverMethod::Blend { alpha } = c.crossover {
-        require(alpha >= 0.0 && alpha.is_finite(), "blend alpha must be finite and >= 0")?;
+        require(
+            alpha >= 0.0 && alpha.is_finite(),
+            "blend alpha must be finite and >= 0",
+        )?;
     }
     match &c.mutation {
         MutationMethod::Gaussian { rate, sigma } => {
-            require((0.0..=1.0).contains(rate), "mutation rate must be in [0, 1]")?;
-            require(*sigma >= 0.0 && sigma.is_finite(), "sigma must be finite and >= 0")
+            require(
+                (0.0..=1.0).contains(rate),
+                "mutation rate must be in [0, 1]",
+            )?;
+            require(
+                *sigma >= 0.0 && sigma.is_finite(),
+                "sigma must be finite and >= 0",
+            )
         }
         MutationMethod::Uniform { rate, bounds } => {
-            require((0.0..=1.0).contains(rate), "mutation rate must be in [0, 1]")?;
+            require(
+                (0.0..=1.0).contains(rate),
+                "mutation rate must be in [0, 1]",
+            )?;
             crate::error::check_bounds(c.genome_len, bounds)
         }
     }
@@ -173,12 +206,18 @@ mod tests {
             crossover_rate: 0.9,
             selection: SelectionMethod::Tournament { k: 3 },
             crossover: CrossoverMethod::Blend { alpha: 0.5 },
-            mutation: MutationMethod::Gaussian { rate: 0.3, sigma: 0.5 },
+            mutation: MutationMethod::Gaussian {
+                rate: 0.3,
+                sigma: 0.5,
+            },
         };
         let result = run_ga(&config, &|x| sphere(x)).unwrap();
         // Should get reasonably close to 0 (fitness close to 0)
-        assert!(result.best_individual.fitness.unwrap() > -1.0,
-            "GA should converge near sphere optimum, got fitness: {:?}", result.best_individual.fitness);
+        assert!(
+            result.best_individual.fitness.unwrap() > -1.0,
+            "GA should converge near sphere optimum, got fitness: {:?}",
+            result.best_individual.fitness
+        );
         assert_eq!(result.best_fitness_history.len(), 201);
     }
 
@@ -193,10 +232,16 @@ mod tests {
             crossover_rate: 0.8,
             selection: SelectionMethod::Tournament { k: 2 },
             crossover: CrossoverMethod::Uniform,
-            mutation: MutationMethod::Gaussian { rate: 0.2, sigma: 0.5 },
+            mutation: MutationMethod::Gaussian {
+                rate: 0.2,
+                sigma: 0.5,
+            },
         };
         let result = run_ga(&config, &|x| sphere(x)).unwrap();
-        assert!(result.best_fitness_history.last().unwrap() > result.best_fitness_history.first().unwrap());
+        assert!(
+            result.best_fitness_history.last().unwrap()
+                > result.best_fitness_history.first().unwrap()
+        );
     }
 
     #[test]
@@ -215,7 +260,10 @@ mod tests {
                 crossover_rate: 0.8,
                 selection: sel.clone(),
                 crossover: CrossoverMethod::Blend { alpha: 0.5 },
-                mutation: MutationMethod::Gaussian { rate: 0.2, sigma: 0.5 },
+                mutation: MutationMethod::Gaussian {
+                    rate: 0.2,
+                    sigma: 0.5,
+                },
             };
             let result = run_ga(&config, &|x| sphere(x)).unwrap();
             assert!(result.best_individual.fitness.unwrap() > -2.0);

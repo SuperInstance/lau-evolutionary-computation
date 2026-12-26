@@ -1,5 +1,5 @@
-use rand::Rng;
 use crate::individual::Individual;
+use rand::Rng;
 
 /// Gaussian mutation: add N(0, sigma) to each gene with probability `rate`.
 pub fn gaussian_mutation(ind: &mut Individual, rate: f64, sigma: f64, rng: &mut impl Rng) {
@@ -158,8 +158,22 @@ mod tests {
         let mut ind1 = Individual::new(vec![0.0; 5]);
         let mut ind2 = Individual::new(vec![0.0; 5]);
         let mut rng = rand::thread_rng();
-        mutate(&mut ind1, &MutationMethod::Gaussian { rate: 1.0, sigma: 1.0 }, &mut rng);
-        mutate(&mut ind2, &MutationMethod::Uniform { rate: 1.0, bounds: vec![(0.0, 1.0); 5] }, &mut rng);
+        mutate(
+            &mut ind1,
+            &MutationMethod::Gaussian {
+                rate: 1.0,
+                sigma: 1.0,
+            },
+            &mut rng,
+        );
+        mutate(
+            &mut ind2,
+            &MutationMethod::Uniform {
+                rate: 1.0,
+                bounds: vec![(0.0, 1.0); 5],
+            },
+            &mut rng,
+        );
         assert!(ind1.genome.iter().any(|&g| g != 0.0));
         assert!(ind2.genome.iter().any(|&g| g != 0.0));
     }

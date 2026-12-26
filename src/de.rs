@@ -1,6 +1,6 @@
-use rand::Rng;
-use crate::individual::{Individual, Population, evaluate_population};
 use crate::error::{check_shape, require, EvoError};
+use crate::individual::{evaluate_population, Individual, Population};
+use rand::Rng;
 
 /// Differential evolution strategy variant.
 #[derive(Clone, Debug)]
@@ -51,7 +51,10 @@ pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> Result<D
         DEStrategy::Best1Bin { f, cr } => (3, f, cr),
         DEStrategy::Rand2Bin { f, cr } => (6, f, cr),
     };
-    require(config.pop_size >= need, "pop_size is too small for this DE strategy")?;
+    require(
+        config.pop_size >= need,
+        "pop_size is too small for this DE strategy",
+    )?;
     require(f.is_finite(), "f must be finite")?;
     require((0.0..=1.0).contains(&cr), "cr must be in [0, 1]")?;
     let mut rng = rand::thread_rng();
@@ -68,14 +71,26 @@ pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> Result<D
     )?;
 
     let mut best_fitness_history = Vec::new();
-    let mut best_ever = pop.iter().max_by(|a, b| {
-        a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal)
-    }).unwrap().clone();
+    let mut best_ever = pop
+        .iter()
+        .max_by(|a, b| {
+            a.fitness
+                .partial_cmp(&b.fitness)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .unwrap()
+        .clone();
     best_fitness_history.push(best_ever.fitness.unwrap());
 
     for _gen in 0..config.max_generations {
-        let best_idx = pop.iter().enumerate()
-            .max_by(|(_, a), (_, b)| a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal))
+        let best_idx = pop
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| {
+                a.fitness
+                    .partial_cmp(&b.fitness)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .map(|(i, _)| i)
             .unwrap();
 
@@ -108,9 +123,14 @@ pub fn run_de(config: &DEConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> Result<D
         pop = new_pop;
         evaluate_population(&mut pop, fitness_fn);
 
-        let gen_best = pop.iter().max_by(|a, b| {
-            a.fitness.partial_cmp(&b.fitness).unwrap_or(std::cmp::Ordering::Equal)
-        }).unwrap();
+        let gen_best = pop
+            .iter()
+            .max_by(|a, b| {
+                a.fitness
+                    .partial_cmp(&b.fitness)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap();
         if gen_best.fitness > best_ever.fitness {
             best_ever = gen_best.clone();
         }
@@ -136,56 +156,77 @@ fn pick_distinct(pop_size: usize, exclude: usize, n: usize, rng: &mut impl Rng) 
 }
 
 fn de_rand1_bin(
-    pop: &Population, i: usize, f: f64, cr: f64,
-    bounds: &[(f64, f64)], rng: &mut impl Rng,
+    pop: &Population,
+    i: usize,
+    f: f64,
+    cr: f64,
+    bounds: &[(f64, f64)],
+    rng: &mut impl Rng,
 ) -> Vec<f64> {
     let idxs = pick_distinct(pop.len(), i, 3, rng);
     let dim = pop[0].genome.len();
     let j_rand = rng.gen_range(0..dim);
-    (0..dim).map(|j| {
-        if rng.gen::<f64>() < cr || j == j_rand {
-            let val = pop[idxs[0]].genome[j] + f * (pop[idxs[1]].genome[j] - pop[idxs[2]].genome[j]);
-            clamp(val, bounds.get(j))
-        } else {
-            pop[i].genome[j]
-        }
-    }).collect()
+    (0..dim)
+        .map(|j| {
+            if rng.gen::<f64>() < cr || j == j_rand {
+                let val =
+                    pop[idxs[0]].genome[j] + f * (pop[idxs[1]].genome[j] - pop[idxs[2]].genome[j]);
+                clamp(val, bounds.get(j))
+            } else {
+                pop[i].genome[j]
+            }
+        })
+        .collect()
 }
 
 fn de_best1_bin(
-    pop: &Population, i: usize, best: usize, f: f64, cr: f64,
-    bounds: &[(f64, f64)], rng: &mut impl Rng,
+    pop: &Population,
+    i: usize,
+    best: usize,
+    f: f64,
+    cr: f64,
+    bounds: &[(f64, f64)],
+    rng: &mut impl Rng,
 ) -> Vec<f64> {
     let idxs = pick_distinct(pop.len(), i, 2, rng);
     let dim = pop[0].genome.len();
     let j_rand = rng.gen_range(0..dim);
-    (0..dim).map(|j| {
-        if rng.gen::<f64>() < cr || j == j_rand {
-            let val = pop[best].genome[j] + f * (pop[idxs[0]].genome[j] - pop[idxs[1]].genome[j]);
-            clamp(val, bounds.get(j))
-        } else {
-            pop[i].genome[j]
-        }
-    }).collect()
+    (0..dim)
+        .map(|j| {
+            if rng.gen::<f64>() < cr || j == j_rand {
+                let val =
+                    pop[best].genome[j] + f * (pop[idxs[0]].genome[j] - pop[idxs[1]].genome[j]);
+                clamp(val, bounds.get(j))
+            } else {
+                pop[i].genome[j]
+            }
+        })
+        .collect()
 }
 
 fn de_rand2_bin(
-    pop: &Population, i: usize, f: f64, cr: f64,
-    bounds: &[(f64, f64)], rng: &mut impl Rng,
+    pop: &Population,
+    i: usize,
+    f: f64,
+    cr: f64,
+    bounds: &[(f64, f64)],
+    rng: &mut impl Rng,
 ) -> Vec<f64> {
     let idxs = pick_distinct(pop.len(), i, 5, rng);
     let dim = pop[0].genome.len();
     let j_rand = rng.gen_range(0..dim);
-    (0..dim).map(|j| {
-        if rng.gen::<f64>() < cr || j == j_rand {
-            let val = pop[idxs[0]].genome[j]
-                + f * (pop[idxs[1]].genome[j] - pop[idxs[2]].genome[j])
-                + f * (pop[idxs[3]].genome[j] - pop[idxs[4]].genome[j]);
-            clamp(val, bounds.get(j))
-        } else {
-            pop[i].genome[j]
-        }
-    }).collect()
+    (0..dim)
+        .map(|j| {
+            if rng.gen::<f64>() < cr || j == j_rand {
+                let val = pop[idxs[0]].genome[j]
+                    + f * (pop[idxs[1]].genome[j] - pop[idxs[2]].genome[j])
+                    + f * (pop[idxs[3]].genome[j] - pop[idxs[4]].genome[j]);
+                clamp(val, bounds.get(j))
+            } else {
+                pop[i].genome[j]
+            }
+        })
+        .collect()
 }
 
 fn clamp(val: f64, bounds: Option<&(f64, f64)>) -> f64 {
@@ -211,8 +252,11 @@ mod tests {
             strategy: DEStrategy::Rand1Bin { f: 0.8, cr: 0.9 },
         };
         let result = run_de(&config, &|x| sphere(x)).unwrap();
-        assert!(result.best_individual.fitness.unwrap() > -0.5,
-            "DE should converge near sphere optimum, got: {:?}", result.best_individual.fitness);
+        assert!(
+            result.best_individual.fitness.unwrap() > -0.5,
+            "DE should converge near sphere optimum, got: {:?}",
+            result.best_individual.fitness
+        );
     }
 
     #[test]
@@ -251,6 +295,9 @@ mod tests {
             strategy: DEStrategy::Rand1Bin { f: 0.8, cr: 0.9 },
         };
         let result = run_de(&config, &|x| sphere(x)).unwrap();
-        assert!(result.best_fitness_history.last().unwrap() > result.best_fitness_history.first().unwrap());
+        assert!(
+            result.best_fitness_history.last().unwrap()
+                > result.best_fitness_history.first().unwrap()
+        );
     }
 }

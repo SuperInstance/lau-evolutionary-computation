@@ -1,13 +1,23 @@
-use rand::Rng;
 use crate::individual::Individual;
+use rand::Rng;
 
 /// Uniform crossover: each gene is taken from either parent with equal probability.
-pub fn uniform_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng) -> (Individual, Individual) {
-    let genome1: Vec<f64> = p1.genome.iter().zip(p2.genome.iter())
+pub fn uniform_crossover(
+    p1: &Individual,
+    p2: &Individual,
+    rng: &mut impl Rng,
+) -> (Individual, Individual) {
+    let genome1: Vec<f64> = p1
+        .genome
+        .iter()
+        .zip(p2.genome.iter())
         .map(|(&a, &b)| if rng.gen::<bool>() { a } else { b })
         .chain(p1.genome.iter().skip(p2.genome.len()).copied())
         .collect();
-    let genome2: Vec<f64> = p1.genome.iter().zip(p2.genome.iter())
+    let genome2: Vec<f64> = p1
+        .genome
+        .iter()
+        .zip(p2.genome.iter())
         .map(|(&a, &b)| if rng.gen::<bool>() { a } else { b })
         .chain(p2.genome.iter().skip(p1.genome.len()).copied())
         .collect();
@@ -15,7 +25,11 @@ pub fn uniform_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng) -
 }
 
 /// Single-point crossover.
-pub fn single_point_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng) -> (Individual, Individual) {
+pub fn single_point_crossover(
+    p1: &Individual,
+    p2: &Individual,
+    rng: &mut impl Rng,
+) -> (Individual, Individual) {
     let len = p1.genome.len().min(p2.genome.len());
     if len < 2 {
         return (p1.clone(), p2.clone());
@@ -31,7 +45,11 @@ pub fn single_point_crossover(p1: &Individual, p2: &Individual, rng: &mut impl R
 }
 
 /// Two-point crossover.
-pub fn two_point_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng) -> (Individual, Individual) {
+pub fn two_point_crossover(
+    p1: &Individual,
+    p2: &Individual,
+    rng: &mut impl Rng,
+) -> (Individual, Individual) {
     let len = p1.genome.len().min(p2.genome.len());
     if len < 2 {
         return single_point_crossover(p1, p2, rng);
@@ -52,8 +70,16 @@ pub fn two_point_crossover(p1: &Individual, p2: &Individual, rng: &mut impl Rng)
 
 /// Blend crossover (BLX-alpha). For each gene, the child value is sampled from
 /// an extended interval [min - alpha*range, max + alpha*range].
-pub fn blend_crossover(p1: &Individual, p2: &Individual, alpha: f64, rng: &mut impl Rng) -> (Individual, Individual) {
-    let genome1: Vec<f64> = p1.genome.iter().zip(p2.genome.iter())
+pub fn blend_crossover(
+    p1: &Individual,
+    p2: &Individual,
+    alpha: f64,
+    rng: &mut impl Rng,
+) -> (Individual, Individual) {
+    let genome1: Vec<f64> = p1
+        .genome
+        .iter()
+        .zip(p2.genome.iter())
         .map(|(&a, &b)| {
             let lo = a.min(b);
             let hi = a.max(b);
@@ -68,7 +94,10 @@ pub fn blend_crossover(p1: &Individual, p2: &Individual, alpha: f64, rng: &mut i
         })
         .chain(p1.genome.iter().skip(p2.genome.len()).copied())
         .collect();
-    let genome2: Vec<f64> = p1.genome.iter().zip(p2.genome.iter())
+    let genome2: Vec<f64> = p1
+        .genome
+        .iter()
+        .zip(p2.genome.iter())
         .map(|(&a, &b)| {
             let lo = a.min(b);
             let hi = a.max(b);
@@ -106,7 +135,10 @@ pub fn simulated_binary_crossover(
             continue;
         }
         let (y1, y2) = if a < b { (a, b) } else { (b, a) };
-        let (lo, hi) = bounds.get(j).copied().unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
+        let (lo, hi) = bounds
+            .get(j)
+            .copied()
+            .unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
         let rand_val = rng.gen::<f64>();
         let beta_q = if rand_val <= 0.5 {
             (2.0 * rand_val).powf(1.0 / (eta + 1.0))

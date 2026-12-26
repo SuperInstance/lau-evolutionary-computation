@@ -1,5 +1,5 @@
-use rand::Rng;
 use crate::individual::Population;
+use rand::Rng;
 
 /// Tournament selection: pick `k` individuals randomly, return the best.
 pub fn tournament_selection(pop: &Population, k: usize, rng: &mut impl Rng) -> Option<usize> {
@@ -33,7 +33,9 @@ pub fn roulette_wheel_selection(pop: &Population, rng: &mut impl Rng) -> Option<
         return None;
     }
     let scores: Vec<f64> = (0..pop.len()).map(|i| score(pop, i)).collect();
-    let top: Vec<usize> = (0..pop.len()).filter(|&i| scores[i] == f64::INFINITY).collect();
+    let top: Vec<usize> = (0..pop.len())
+        .filter(|&i| scores[i] == f64::INFINITY)
+        .collect();
     if !top.is_empty() {
         return Some(top[rng.gen_range(0..top.len())]);
     }
@@ -71,7 +73,11 @@ pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng)
         return None;
     }
     // Linear ranking is defined for pressure in [1, 2].
-    let pressure = if pressure.is_nan() { 1.0 } else { pressure.clamp(1.0, 2.0) };
+    let pressure = if pressure.is_nan() {
+        1.0
+    } else {
+        pressure.clamp(1.0, 2.0)
+    };
 
     let mut indexed: Vec<(usize, f64)> = pop
         .iter()
@@ -82,7 +88,10 @@ pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng)
 
     // Assign rank weights: rank 0 = best, gets highest weight
     let weights: Vec<f64> = (0..n)
-        .map(|rank| 2.0 - pressure + 2.0 * (pressure - 1.0) * ((n - 1 - rank) as f64) / ((n - 1) as f64).max(1.0))
+        .map(|rank| {
+            2.0 - pressure
+                + 2.0 * (pressure - 1.0) * ((n - 1 - rank) as f64) / ((n - 1) as f64).max(1.0)
+        })
         .collect();
 
     let total: f64 = weights.iter().sum();
@@ -121,8 +130,8 @@ pub fn select_parents(
 
 #[cfg(test)]
 mod tests {
-    use crate::Individual;
     use super::*;
+    use crate::Individual;
 
     fn make_pop(fitnesses: Vec<f64>) -> Population {
         fitnesses

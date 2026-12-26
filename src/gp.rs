@@ -5,10 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum GPTree {
     /// A function node with an operator name and children.
-    Function {
-        name: String,
-        children: Vec<GPTree>,
-    },
+    Function { name: String, children: Vec<GPTree> },
     /// A terminal / leaf node.
     Terminal(GPTerminal),
 }
@@ -33,7 +30,11 @@ impl GPTree {
                     "-" if vals.len() == 2 => vals[0] - vals[1],
                     "*" => vals.iter().product(),
                     "/" if vals.len() == 2 => {
-                        if vals[1].abs() < 1e-10 { 0.0 } else { vals[0] / vals[1] }
+                        if vals[1].abs() < 1e-10 {
+                            0.0
+                        } else {
+                            vals[0] / vals[1]
+                        }
                     }
                     "sin" if !vals.is_empty() => vals[0].sin(),
                     "cos" if !vals.is_empty() => vals[0].cos(),
@@ -49,7 +50,9 @@ impl GPTree {
     /// Count nodes in the tree.
     pub fn size(&self) -> usize {
         match self {
-            GPTree::Function { children, .. } => 1 + children.iter().map(|c| c.size()).sum::<usize>(),
+            GPTree::Function { children, .. } => {
+                1 + children.iter().map(|c| c.size()).sum::<usize>()
+            }
             GPTree::Terminal(_) => 1,
         }
     }
@@ -140,11 +143,7 @@ impl GPTree {
     }
 
     /// Subtree crossover: swap random subtrees between two parents.
-    pub fn subtree_crossover(
-        p1: &GPTree,
-        p2: &GPTree,
-        rng: &mut impl Rng,
-    ) -> (GPTree, GPTree) {
+    pub fn subtree_crossover(p1: &GPTree, p2: &GPTree, rng: &mut impl Rng) -> (GPTree, GPTree) {
         let mut c1 = p1.clone();
         let mut c2 = p2.clone();
         let path1 = c1.random_node_index(rng);
@@ -273,7 +272,8 @@ mod tests {
         let mut rng = rand::thread_rng();
         let mut tree = GPTree::random(4, &functions(), &terminals(), &mut rng).unwrap();
         let _original_size = tree.size();
-        tree.subtree_mutation(3, &functions(), &terminals(), &mut rng).unwrap();
+        tree.subtree_mutation(3, &functions(), &terminals(), &mut rng)
+            .unwrap();
         assert!(tree.size() >= 1);
     }
 

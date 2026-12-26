@@ -87,10 +87,17 @@ fn ga_stays_inside_its_bounds() {
         genome_len: 3,
         bounds: vec![(0.0, 1.0); 3],
         max_generations: 30,
-        mutation: MutationMethod::Gaussian { rate: 1.0, sigma: 1.0 },
+        mutation: MutationMethod::Gaussian {
+            rate: 1.0,
+            sigma: 1.0,
+        },
         ..Default::default()
     };
     let r = run_ga(&cfg, &|x| x.iter().sum());
     let r = r.unwrap();
-    assert!(r.best_individual.genome.iter().all(|g| (0.0..=1.0).contains(g)));
+    assert!(r
+        .best_individual
+        .genome
+        .iter()
+        .all(|g| (0.0..=1.0).contains(g)));
 }
