@@ -72,6 +72,10 @@ pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng)
     if n == 0 {
         return None;
     }
+    // One individual: full pressure would give it weight 0.
+    if n == 1 {
+        return Some(0);
+    }
     // Linear ranking is defined for pressure in [1, 2].
     let pressure = if pressure.is_nan() {
         1.0
