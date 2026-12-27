@@ -1,6 +1,9 @@
 use rand::Rng;
 use crate::individual::{Individual, Population};
 
+/// A scalar objective function evaluated on a candidate genome.
+pub type ObjectiveFn = Box<dyn Fn(&[f64]) -> f64>;
+
 /// Check if `a` Pareto-dominates `b` (all objectives >= and at least one >).
 /// We assume we're maximizing all objectives.
 pub fn dominates(a_obj: &[f64], b_obj: &[f64]) -> bool {
@@ -142,7 +145,7 @@ pub struct NSGA2Result {
 /// Run NSGA-II for multi-objective optimization.
 pub fn run_nsga2(
     config: &NSGA2Config,
-    objectives: &[Box<dyn Fn(&[f64]) -> f64>],
+    objectives: &[ObjectiveFn],
 ) -> NSGA2Result {
     let mut rng = rand::thread_rng();
     let _num_obj = objectives.len();
@@ -205,7 +208,7 @@ pub fn run_nsga2(
         }
 
         // Combine parent + offspring
-        let mut combined: Population = pop.into_iter().chain(offspring.into_iter()).collect();
+        let mut combined: Population = pop.into_iter().chain(offspring).collect();
         for ind in combined.iter_mut() {
             ind.rank = None;
             ind.crowding_distance = 0.0;
