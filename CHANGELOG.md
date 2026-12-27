@@ -9,3 +9,4 @@
 - Fixed: individuals with infinite fitness or crowding distance did not load again.
 - Changed (breaking): run functions, `Individual::random`, `NKLandscape::new`, `GPTree::random` and `subtree_mutation` return `Result`; selection functions return `Option`.
 - Changed: unknown GP variables and operators, and empty benchmark inputs, give NaN.
+- Fixed: rank selection over a single individual at pressure 2 panicked.

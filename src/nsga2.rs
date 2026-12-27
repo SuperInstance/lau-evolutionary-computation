@@ -2,6 +2,9 @@ use crate::error::{check_shape, require, EvoError};
 use crate::individual::{Individual, Population};
 use rand::Rng;
 
+/// A scalar objective function evaluated on a candidate genome.
+pub type ObjectiveFn = Box<dyn Fn(&[f64]) -> f64>;
+
 /// Check if `a` Pareto-dominates `b` (all objectives >= and at least one >).
 /// We assume we're maximizing all objectives.
 pub fn dominates(a_obj: &[f64], b_obj: &[f64]) -> bool {
@@ -158,7 +161,7 @@ pub struct NSGA2Result {
 /// Run NSGA-II for multi-objective optimization.
 pub fn run_nsga2(
     config: &NSGA2Config,
-    objectives: &[Box<dyn Fn(&[f64]) -> f64>],
+    objectives: &[ObjectiveFn],
 ) -> Result<NSGA2Result, EvoError> {
     check_shape(config.pop_size, config.genome_len, &config.bounds)?;
     require(!objectives.is_empty(), "no objective functions")?;

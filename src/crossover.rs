@@ -37,10 +37,8 @@ pub fn single_point_crossover(
     let point = rng.gen_range(1..len);
     let mut g1 = p1.genome.clone();
     let mut g2 = p2.genome.clone();
-    for i in point..len {
-        g1[i] = p2.genome[i];
-        g2[i] = p1.genome[i];
-    }
+    g1[point..len].copy_from_slice(&p2.genome[point..len]);
+    g2[point..len].copy_from_slice(&p1.genome[point..len]);
     (Individual::new(g1), Individual::new(g2))
 }
 
@@ -61,10 +59,9 @@ pub fn two_point_crossover(
     }
     let mut g1 = p1.genome.clone();
     let mut g2 = p2.genome.clone();
-    for i in pt1..=pt2.min(len - 1) {
-        g1[i] = p2.genome[i];
-        g2[i] = p1.genome[i];
-    }
+    let end = pt2.min(len - 1) + 1;
+    g1[pt1..end].copy_from_slice(&p2.genome[pt1..end]);
+    g2[pt1..end].copy_from_slice(&p1.genome[pt1..end]);
     (Individual::new(g1), Individual::new(g2))
 }
 

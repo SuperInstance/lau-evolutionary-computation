@@ -101,3 +101,11 @@ fn ga_stays_inside_its_bounds() {
         .iter()
         .all(|g| (0.0..=1.0).contains(g)));
 }
+
+#[test]
+fn rank_selection_over_one_individual_at_full_pressure() {
+    use lau_evolutionary_computation::{rank_based_selection, Individual};
+    let pop = vec![Individual::new(vec![0.0]).with_fitness(1.0)];
+    let mut rng = rand::thread_rng();
+    assert_eq!(rank_based_selection(&pop, 2.0, &mut rng), Some(0));
+}

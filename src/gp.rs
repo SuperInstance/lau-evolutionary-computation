@@ -109,25 +109,22 @@ impl GPTree {
         let mut path = Vec::new();
         let mut current = self;
         let mut remaining = target;
-        'outer: loop {
-            if let GPTree::Function { children, .. } = current {
-                if remaining == 0 {
-                    break;
-                }
-                remaining -= 1;
-                for (ci, child) in children.iter().enumerate() {
-                    let child_size = child.size();
-                    if remaining < child_size {
-                        path.push(ci);
-                        current = child;
-                        continue 'outer;
-                    }
-                    remaining -= child_size;
-                }
-                break;
-            } else {
+        // The label lets the inner loop restart the walk with the new node.
+        'outer: while let GPTree::Function { children, .. } = current {
+            if remaining == 0 {
                 break;
             }
+            remaining -= 1;
+            for (ci, child) in children.iter().enumerate() {
+                let child_size = child.size();
+                if remaining < child_size {
+                    path.push(ci);
+                    current = child;
+                    continue 'outer;
+                }
+                remaining -= child_size;
+            }
+            break;
         }
         path
     }
