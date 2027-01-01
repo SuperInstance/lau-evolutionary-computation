@@ -1,21 +1,26 @@
-pub mod individual;
-pub mod selection;
-pub mod crossover;
-pub mod mutation;
-pub mod ga;
-pub mod fitness;
-pub mod gp;
-pub mod de;
-pub mod nsga2;
-pub mod diversity;
+#![allow(clippy::type_complexity, clippy::manual_memcpy, clippy::while_let_loop)]
 
-pub use individual::*;
-pub use selection::*;
+pub mod crossover;
+pub mod de;
+pub mod diversity;
+mod error;
+pub mod fitness;
+pub mod ga;
+pub mod gp;
+pub mod individual;
+pub mod mutation;
+pub mod nsga2;
+mod num;
+pub mod selection;
+
 pub use crossover::*;
-pub use mutation::*;
-pub use ga::*;
-pub use fitness::*;
-pub use gp::*;
 pub use de::*;
-pub use nsga2::*;
 pub use diversity::*;
+pub use error::EvoError;
+pub use fitness::*;
+pub use ga::*;
+pub use gp::*;
+pub use individual::*;
+pub use mutation::*;
+pub use nsga2::*;
+pub use selection::*;

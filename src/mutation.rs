@@ -1,9 +1,15 @@
-use rand::Rng;
 use crate::individual::Individual;
+use rand::Rng;
 
 /// Gaussian mutation: add N(0, sigma) to each gene with probability `rate`.
 pub fn gaussian_mutation(ind: &mut Individual, rate: f64, sigma: f64, rng: &mut impl Rng) {
-        let normal = rand_distr::Normal::new(0.0, sigma).unwrap();
+    // A negative or non-finite sigma changes nothing.
+    if !(sigma >= 0.0 && sigma.is_finite()) {
+        return;
+    }
+    let Ok(normal) = rand_distr::Normal::new(0.0, sigma) else {
+        return;
+    };
     for gene in ind.genome.iter_mut() {
         if rng.gen::<f64>() < rate {
             *gene += rng.sample(normal);
@@ -20,8 +26,10 @@ pub fn uniform_mutation(
 ) {
     for (i, gene) in ind.genome.iter_mut().enumerate() {
         if rng.gen::<f64>() < rate {
-            if let Some((lo, hi)) = bounds.get(i) {
-                *gene = rng.gen_range(*lo..*hi);
+            if let Some(&(lo, hi)) = bounds.get(i) {
+                if lo < hi && (hi - lo).is_finite() {
+                    *gene = rng.gen_range(lo..hi);
+                }
             }
         }
     }
@@ -119,7 +127,7 @@ mod tests {
         let mut rng = rand::thread_rng();
         uniform_mutation(&mut ind, 1.0, &bounds, &mut rng);
         for &g in &ind.genome {
-            assert!(g >= 0.0 && g <= 10.0);
+            assert!((0.0..=10.0).contains(&g));
         }
     }
 
@@ -150,8 +158,22 @@ mod tests {
         let mut ind1 = Individual::new(vec![0.0; 5]);
         let mut ind2 = Individual::new(vec![0.0; 5]);
         let mut rng = rand::thread_rng();
-        mutate(&mut ind1, &MutationMethod::Gaussian { rate: 1.0, sigma: 1.0 }, &mut rng);
-        mutate(&mut ind2, &MutationMethod::Uniform { rate: 1.0, bounds: vec![(0.0, 1.0); 5] }, &mut rng);
+        mutate(
+            &mut ind1,
+            &MutationMethod::Gaussian {
+                rate: 1.0,
+                sigma: 1.0,
+            },
+            &mut rng,
+        );
+        mutate(
+            &mut ind2,
+            &MutationMethod::Uniform {
+                rate: 1.0,
+                bounds: vec![(0.0, 1.0); 5],
+            },
+            &mut rng,
+        );
         assert!(ind1.genome.iter().any(|&g| g != 0.0));
         assert!(ind2.genome.iter().any(|&g| g != 0.0));
     }

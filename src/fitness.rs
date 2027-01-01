@@ -12,7 +12,13 @@ pub struct NKLandscape {
 }
 
 impl NKLandscape {
-    pub fn new(n: usize, k: usize, rng: &mut impl Rng) -> Self {
+    pub fn new(n: usize, k: usize, rng: &mut impl Rng) -> Result<Self, crate::EvoError> {
+        crate::error::require((1..=1000).contains(&n), "n must be 1 to 1000")?;
+        crate::error::require(k < n && k <= 20, "k must be below n and at most 20")?;
+        crate::error::require(
+            n << (k + 1) <= 1 << 24,
+            "tables of this n and k are too large",
+        )?;
         let mut dependency = Vec::with_capacity(n);
         let mut contributions = Vec::with_capacity(n);
 
@@ -36,11 +42,28 @@ impl NKLandscape {
             contributions.push(table);
         }
 
-        Self { n, k, dependency, contributions }
+        Ok(Self {
+            n,
+            k,
+            dependency,
+            contributions,
+        })
     }
 
     /// Evaluate fitness of a binary genome.
     pub fn fitness(&self, genome: &[u8]) -> f64 {
+        // A genome of the wrong length or with a gene other than 0 or 1,
+        // or tables that do not fit n, give NaN.
+        if self.n == 0
+            || genome.len() != self.n
+            || genome.iter().any(|&g| g > 1)
+            || self.dependency.len() < self.n
+            || self.contributions.len() < self.n
+            || self.contributions.iter().any(Vec::is_empty)
+            || self.dependency.iter().any(|d| d.len() > 63)
+        {
+            return f64::NAN;
+        }
         let mut total = 0.0;
         for i in 0..self.n {
             let deps = &self.dependency[i];
@@ -58,6 +81,9 @@ impl NKLandscape {
     /// Ruggedness metric: average number of local optima normalized.
     pub fn ruggedness(&self) -> f64 {
         // Approximate: sample random points and count how many are local optima
+        if self.n == 0 || self.n > 1000 {
+            return f64::NAN;
+        }
         let mut rng = rand::thread_rng();
         let samples = 200;
         let mut local_optima = 0;
@@ -79,32 +105,51 @@ impl NKLandscape {
 
 /// Classic benchmark fitness functions.
 pub fn sphere(x: &[f64]) -> f64 {
+    if x.is_empty() {
+        return f64::NAN;
+    }
     -x.iter().map(|xi| xi * xi).sum::<f64>()
 }
 
 pub fn rastrigin(x: &[f64]) -> f64 {
+    if x.is_empty() {
+        return f64::NAN;
+    }
     -x.iter()
         .map(|&xi| xi * xi - 10.0 * (2.0 * std::f64::consts::PI * xi).cos() + 10.0)
         .sum::<f64>()
 }
 
 pub fn rosenbrock(x: &[f64]) -> f64 {
-    if x.len() < 2 { return 0.0; }
+    if x.len() < 2 {
+        return f64::NAN;
+    }
     -x.windows(2)
         .map(|w| 100.0 * (w[1] - w[0] * w[0]).powi(2) + (1.0 - w[0]).powi(2))
         .sum::<f64>()
 }
 
 pub fn ackley(x: &[f64]) -> f64 {
+    if x.is_empty() {
+        return f64::NAN;
+    }
     let n = x.len() as f64;
     let sum_sq: f64 = x.iter().map(|xi| xi * xi).sum();
-    let sum_cos: f64 = x.iter().map(|xi| (2.0 * std::f64::consts::PI * xi).cos()).sum();
+    let sum_cos: f64 = x
+        .iter()
+        .map(|xi| (2.0 * std::f64::consts::PI * xi).cos())
+        .sum();
     -(-20.0 * (-0.2 * (sum_sq / n).sqrt()).exp() - (sum_cos / n).exp() + 20.0 + std::f64::consts::E)
 }
 
 pub fn griewank(x: &[f64]) -> f64 {
+    if x.is_empty() {
+        return f64::NAN;
+    }
     let sum_sq: f64 = x.iter().map(|xi| xi * xi / 4000.0).sum();
-    let prod: f64 = x.iter().enumerate()
+    let prod: f64 = x
+        .iter()
+        .enumerate()
         .map(|(i, xi)| (xi / ((i + 1) as f64).sqrt()).cos())
         .product::<f64>();
     -(1.0 + sum_sq - prod)
@@ -117,18 +162,18 @@ mod tests {
     #[test]
     fn test_nk_landscape_fitness_in_range() {
         let mut rng = rand::thread_rng();
-        let landscape = NKLandscape::new(10, 3, &mut rng);
+        let landscape = NKLandscape::new(10, 3, &mut rng).unwrap();
         let genome = vec![1, 0, 1, 1, 0, 0, 1, 0, 1, 1];
         let fit = landscape.fitness(&genome);
-        assert!(fit >= 0.0 && fit <= 1.0);
+        assert!((0.0..=1.0).contains(&fit));
     }
 
     #[test]
     fn test_nk_landscape_ruggedness() {
         let mut rng = rand::thread_rng();
-        let landscape = NKLandscape::new(8, 4, &mut rng);
+        let landscape = NKLandscape::new(8, 4, &mut rng).unwrap();
         let r = landscape.ruggedness();
-        assert!(r >= 0.0 && r <= 1.0);
+        assert!((0.0..=1.0).contains(&r));
     }
 
     #[test]

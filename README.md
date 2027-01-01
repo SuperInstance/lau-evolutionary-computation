@@ -1,12 +1,12 @@
 # lau-evolutionary-computation
 
-[![crates.io](https://img.shields.io/badge/crates.io-0.1.0-orange)](https://crates.io/crates/lau-evolutionary-computation)
+[![crates.io](https://img.shields.io/badge/crates.io-0.2.0-orange)](https://crates.io/crates/lau-evolutionary-computation)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![docs](https://docs.rs/lau-evolutionary-computation/badge.svg)](https://docs.rs/lau-evolutionary-computation)
 
 **Evolutionary computation in Rust** — genetic algorithms (GA), differential evolution (DE), NSGA-II multi-objective optimization, genetic programming (GP), fitness landscapes, and diversity maintenance.
 
-55 tests · real-valued and tree-based genomes · pluggable selection/crossover/mutation · `serde`-serializable individuals
+real-valued and tree-based genomes · pluggable selection/crossover/mutation · `serde`-serializable individuals
 
 ---
 
@@ -17,7 +17,7 @@ Evolutionary algorithms solve optimization problems by mimicking natural selecti
 - **Genetic Algorithm (GA)** — the workhorse. Tournament/roulette/rank selection, uniform/single-point/two-point/blend crossover, Gaussian/uniform/adaptive mutation, elitism
 - **Differential Evolution (DE)** — powerful for continuous optimization. Three strategy variants: DE/rand/1/bin, DE/best/1/bin, DE/rand/2/bin
 - **NSGA-II** — multi-objective optimization via fast non-dominated sorting + crowding distance. Returns the full Pareto front
-- **Genetic Programming (GP)** — evolves expression trees, not vectors. Subtree crossover/mutation, ramped half-and-half initialization, eval with variable bindings
+- **Genetic Programming (GP)** — evolves expression trees, not vectors. Subtree crossover/mutation, random trees by the grow method, eval with variable bindings
 - **Fitness landscapes** — NK landscapes (tunable ruggedness) plus 5 classic benchmarks (Sphere, Rastrigin, Rosenbrock, Ackley, Griewank)
 - **Diversity maintenance** — fitness sharing, crowding replacement, entropy-based diversity, pairwise distance, spacing metric for Pareto fronts
 
@@ -27,7 +27,7 @@ Evolutionary algorithms solve optimization problems by mimicking natural selecti
 
 All evolutionary algorithms share the same loop:
 
-```
+```text
 Initialize population → Evaluate fitness → [Select → Crossover → Mutate] → Repeat
 ```
 
@@ -48,7 +48,7 @@ This library unifies them under a shared `Individual` type and modular operator 
 
 ```toml
 [dependencies]
-lau-evolutionary-computation = "0.1"
+lau-evolutionary-computation = "0.2"
 ```
 
 Requires **Rust 2021 edition**. Dependencies: `serde`, `nalgebra`, `rand`, `rand_distr`, `serde_json`.
@@ -80,7 +80,7 @@ let config = GAConfig {
     mutation: MutationMethod::Gaussian { rate: 0.1, sigma: 0.5 },
 };
 
-let result = run_ga(&config, &|x| sphere(x));
+let result = run_ga(&config, &|x| sphere(x)).unwrap();
 println!("Best fitness: {:.6}", result.best_individual.fitness.unwrap());
 println!("Best genome: {:?}", result.best_individual.genome);
 println!("Generations: {}", result.generations);
@@ -102,7 +102,7 @@ let config = DEConfig {
     strategy: DEStrategy::Best1Bin { f: 0.8, cr: 0.9 },
 };
 
-let result = run_de(&config, &|x| rastrigin(x));
+let result = run_de(&config, &|x| rastrigin(x)).unwrap();
 println!("Best fitness: {:.6}", result.best_individual.fitness.unwrap());
 ```
 
@@ -121,11 +121,12 @@ let config = NSGA2Config {
     mutation_rate: 0.1,
 };
 
-// Minimize both sum(x) and sum(x²) — maximize negatives
+// Minimize both sum(x) and sum(x²) — maximize negatives.
+// (These two agree with each other, so the front is near a single point.)
 let obj1 = Box::new(|x: &[f64]| -x.iter().sum::<f64>()) as Box<dyn Fn(&[f64]) -> f64>;
 let obj2 = Box::new(|x: &[f64]| -x.iter().map(|xi| xi * xi).sum::<f64>());
 
-let result = run_nsga2(&config, &[obj1, obj2]);
+let result = run_nsga2(&config, &[obj1, obj2]).unwrap();
 println!("Final population: {} individuals", result.final_population.len());
 ```
 
@@ -249,12 +250,12 @@ All benchmark functions return **negative** values (maximization convention). Th
 | `GPTree` | Expression tree: `Function { name, children }` or `Terminal(GPTerminal)` |
 | `GPTerminal` | `Const(f64)` or `Var(String)` |
 | `GPTree::eval(vars)` | Evaluate tree with variable bindings |
-| `GPTree::random(max_depth, functions, terminals, rng)` | Ramped half-and-half generation |
+| `GPTree::random(max_depth, functions, terminals, rng)` | Random tree by the grow method, at most `MAX_DEPTH` (32) levels |
 | `GPTree::subtree_crossover(p1, p2, rng)` | Swap random subtrees between parents |
 | `GPTree::subtree_mutation(max_depth, functions, terminals, rng)` | Replace random subtree with new random tree |
 | `GPTree::size()`, `GPTree::depth()` | Tree metrics |
 
-Supported operators: `+`, `-`, `*`, `/` (binary), `sin`, `cos` (unary). Division by zero returns 0.
+Supported operators: `+`, `-`, `*`, `/` (binary), `sin`, `cos` (unary). Division by zero returns 0. An unknown variable or operator, or the wrong number of inputs, gives NaN.
 
 ### `diversity` — Diversity Maintenance
 
@@ -368,22 +369,11 @@ Where the sharing function sh(d) = max(0, 1 − (d/σ)²) and σ is the niche ra
 
 ---
 
-## Test Coverage
+## Errors
 
-| Module | Tests |
-|--------|-------|
-| `fitness` | 10 |
-| `gp` | 8 |
-| `mutation` | 6 |
-| `selection` | 6 |
-| `diversity` | 7 |
-| `nsga2` | 6 |
-| `de` | 4 |
-| `ga` | 3 |
-| `crossover` | 5 |
-| **Total** | **55** |
+`run_ga`, `run_de`, `run_nsga2`, `Individual::random`, `NKLandscape::new`, `GPTree::random` and `subtree_mutation` return a `Result`. A setting that cannot run (too small a population for a DE strategy, fewer bounds than genes, an empty range) is an error, and so is a fitness or objective function that returns NaN. Selection functions return `None` for an empty population. Benchmarks given too few inputs return NaN, not the optimum.
 
-Tests verify convergence on benchmark functions, operator correctness, diversity metrics, Pareto dominance, serde round-trips, and adaptive mutation behavior.
+Limits: population size times genome length at most 10 million; NK landscapes need `n <= 1000`, `k < n`, `k <= 20`.
 
 ---
 
